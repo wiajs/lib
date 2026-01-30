@@ -1,185 +1,230 @@
 /**
- * Fork from https://github.com/fengyuanchen/compressorjs
- */
-
-const {slice} = Array.prototype;
-
-/**
- * Convert array-like or iterable object to an array.
- * @param {*} value - The value to convert.
- * @returns {Array} Returns a new array.
- */
-export function toArray(value) {
-  return Array.from ? Array.from(value) : slice.call(value);
-}
-
-const REGEXP_IMAGE_TYPE = /^image\/.+$/;
-
-/**
- * Check if the given value is a mime type of image.
+ * Check if the given value is a positive number.
  * @param {*} value - The value to check.
- * @returns {boolean} Returns `true` if the given is a mime type of image, else `false`.
+ * @returns {boolean} Returns `true` if the given value is a positive number, else `false`.
  */
-export function isImageType(value) {
-  return REGEXP_IMAGE_TYPE.test(value);
+const isPositive = value => value > 0 && value < Infinity;
+
+/**
+ * Check if the given orientation is a 90 degree.
+ * @param {number} orientation - The orientation to check.
+ * @returns {boolean} Returns `true` if the given value is a positive number, else `false`.
+ */
+const is90Degree = orientation => orientation > 4 && orientation < 9;
+
+/**
+ * Detect IOS device
+ * see: https://stackoverflow.com/a/9039885
+ * @returns {boolean} isIOS device
+ */
+function isIOS() {
+  if (isIOS.cachedResult !== undefined) return isIOS.cachedResult;
+
+  isIOS.cachedResult =
+    ['iPad Simulator', 'iPhone Simulator', 'iPod Simulator', 'iPad', 'iPhone', 'iPod'].includes(
+      navigator.platform
+    ) ||
+    // iPad on iOS 13 detection
+    (navigator.userAgent.includes('Mac') &&
+      typeof document !== 'undefined' &&
+      'ontouchend' in document);
+  return isIOS.cachedResult;
 }
 
 /**
- * Convert image type to extension.
- * @param {string} value - The image type to convert.
- * @returns {boolean} Returns the image extension.
+ * getBrowserName
+ * Extracts the browser name from the useragent.
+ * ref: https://stackoverflow.com/a/26358856
+ * @returns {string}
  */
-export function imageTypeToExtension(value) {
-  let extension = isImageType(value) ? value.substr(6) : '';
+function getBrowserName() {
+  if (getBrowserName.cachedResult !== undefined) return getBrowserName.cachedResult;
 
-  if (extension === 'jpeg') {
-    extension = 'jpg';
+  let browserName = BROWSER_NAME.ETC;
+  const {userAgent} = navigator;
+  if (/Chrom(e|ium)/i.test(userAgent)) {
+    browserName = BROWSER_NAME.CHROME;
+  } else if (/iP(ad|od|hone)/i.test(userAgent) && /WebKit/i.test(userAgent)) {
+    browserName = BROWSER_NAME.IOS;
+  } else if (/Safari/i.test(userAgent)) {
+    browserName = BROWSER_NAME.DESKTOP_SAFARI;
+  } else if (/Firefox/i.test(userAgent)) {
+    browserName = BROWSER_NAME.FIREFOX;
+  } else if (/MSIE/i.test(userAgent) || !!document.documentMode === true) {
+    // IF IE > 10
+    browserName = BROWSER_NAME.IE;
+  }
+  getBrowserName.cachedResult = browserName;
+  return getBrowserName.cachedResult;
+}
+
+/**
+ * throw Error
+ * @param {string} msg - message
+ */
+function err(msg) {
+  const e = new Error(msg);
+  delete e.stack;
+  throw e;
+}
+
+/**
+ * 日志
+ * @param {...any} args - params
+ */
+function log(...args) {
+  let desc = args.at(-1);
+  if (typeof desc === 'string') log.logDesc = desc;
+  else if (log.logDesc) args.push(log.logDesc);
+
+  console.log(...args);
+}
+
+/**
+ * @param {...any} args
+ */
+log.err = (...args) => {
+  const desc = args.at(-1);
+  if (typeof desc === 'string') _logDesc = desc;
+  if (args[0].message) args[0] = args[0].message;
+  console.error(...args);
+};
+
+function isBlob(input) {
+  if (typeof Blob === 'undefined') {
+    return false;
   }
 
-  return `.${extension}`;
-}
-
-const {fromCharCode} = String;
-
-/**
- * Get string from char code in data view.
- * @param {DataView} dataView - The data view for read.
- * @param {number} start - The start index.
- * @param {number} length - The read length.
- * @returns {string} The read result.
- */
-export function getStringFromCharCode(dataView, start, length) {
-  let str = '';
-  let i;
-
-  length += start;
-
-  for (i = start; i < length; i += 1) {
-    str += fromCharCode(dataView.getUint8(i));
-  }
-
-  return str;
-}
-
-const {btoa} = window;
-
-/**
- * Transform array buffer to Data URL.
- * @param {ArrayBuffer} arrayBuffer - The array buffer to transform.
- * @param {string} mimeType - The mime type of the Data URL.
- * @returns {string} The result Data URL.
- */
-export function arrayBufferToDataURL(arrayBuffer, mimeType) {
-  const chunks = [];
-  const chunkSize = 8192;
-  let uint8 = new Uint8Array(arrayBuffer);
-
-  while (uint8.length > 0) {
-    // XXX: Babel's `toConsumableArray` helper will throw error in IE or Safari 9
-    // eslint-disable-next-line prefer-spread
-    chunks.push(
-      fromCharCode.apply(null, toArray(uint8.subarray(0, chunkSize)))
-    );
-    uint8 = uint8.subarray(chunkSize);
-  }
-
-  return `data:${mimeType};base64,${btoa(chunks.join(''))}`;
+  return input instanceof Blob || Object.prototype.toString.call(input) === '[object Blob]';
 }
 
 /**
- * Get orientation value from given array buffer.
- * @param {ArrayBuffer} arrayBuffer - The array buffer to read.
- * @returns {number} The read orientation value.
+ * loadImage
+ * @param {string} src
+ * @returns {Promise<HTMLImageElement>}
  */
-export function resetAndGetOrientation(arrayBuffer) {
-  const dataView = new DataView(arrayBuffer);
-  let orientation;
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    // Fix the `The operation is insecure` error (#57)
+    if (window.navigator && /(?:iPad|iPhone|iPod).*?AppleWebKit/i.test(window.navigator.userAgent))
+      img.crossOrigin = 'anonymous';
 
-  // Ignores range error when the image does not have correct Exif information
+    img.onload = () => resolve(img);
+    img.onerror = e => reject(e);
+    img.src = src;
+  });
+}
+
+/**
+ * Get Exif information from the given array buffer.
+ * Ignores range error when the image does not have correct Exif information
+ * @param {ArrayBuffer} buffer - The array buffer to read.
+ * @param {boolean} orientation - reset orientation
+ * @returns {{buf:ArrayBuffer, orientation: number}} The read Exif information.
+ */
+function getExif(buffer, orientation = true) {
+  /** @type {{buf:ArrayBuffer, orientation: number}} */
+  let R = {orientation: undefined, buf: null};
+
   try {
-    let littleEndian;
-    let app1Start;
-    let ifdStart;
+    const SOI = 0xffd8;
+    const MARKER_1 = 0xff;
+    const MARKER_2_SOS = 0xda; // ff da
+    const MARKER_2_APP0 = 0xe0; // ff e0
+    const MARKER_2_APP15 = 0xef; // ff ef
 
+    const LITTLE_ENDIAN = 0x4949;
+    const BIG_ENDIAN = 0x4d4d;
+    const TAG_ID_ORIENTATION = 0x0112;
+    const TAG_TYPE_SHORT = 3;
+
+    const view = new DataView(buffer);
+    let offset = 0;
     // Only handle JPEG image (start by 0xFFD8)
-    if (dataView.getUint8(0) === 0xff && dataView.getUint8(1) === 0xd8) {
-      const length = dataView.byteLength;
-      let offset = 2;
+    if (view.getUint16(offset) !== SOI) err('not a valid JPEG');
+    offset += 2;
 
-      while (offset + 1 < length) {
+    let marker2, length;
+    for (; offset < buffer.byteLength; offset++) {
+      if (view.getUint8(offset) !== MARKER_1) continue; // 0xff
+
+      // Reading uint8 instead of uint16 to prevent re-reading subsequent bytes.
+      marker2 = view.getUint8(offset + 1);
+      if (marker2 === MARKER_2_SOS) break; // SOS 0xffda
+      // ffe0- ffef
+      if (marker2 >= MARKER_2_APP0 && marker2 <= MARKER_2_APP15) {
+        // WE FOUND APP-N SEGMENT
+        length = view.getUint16(offset + 2);
         if (
-          dataView.getUint8(offset) === 0xff &&
-          dataView.getUint8(offset + 1) === 0xe1
+          view.getUint8(offset + 1) === 0xe1 &&
+          view.getUint32(offset + 4) === 0x45786966 && // 'Exif'
+          view.getUint16(offset + 8) === 0x0000
         ) {
-          app1Start = offset;
-          break;
-        }
+          const tiffOffset = offset + 10; // TIFF_HEADER_LEN
+          let le;
+          switch (view.getUint16(tiffOffset)) {
+            case LITTLE_ENDIAN:
+              le = true;
+              break;
+            case BIG_ENDIAN:
+              le = false;
+              break;
+            default:
+              err('TIFF header contains invalid endian');
+          }
 
-        offset += 1;
-      }
-    }
+          if (view.getUint16(tiffOffset + 2, le) !== 0x2a) err('Invalid version');
 
-    if (app1Start) {
-      const exifIDCode = app1Start + 4;
-      const tiffOffset = app1Start + 10;
+          // read and reset orientaion
+          if (orientation) {
+            const ifd0Offset = view.getUint32(tiffOffset + 4, le);
+            let start = tiffOffset + ifd0Offset;
+            const count = view.getUint16(start, le);
+            start += 2;
+            for (let i = 0; i < count; i++) {
+              const tag = view.getUint16(start, le);
+              if (tag === TAG_ID_ORIENTATION) {
+                if (view.getUint16(start + 2, le) !== TAG_TYPE_SHORT)
+                  err('Orientation type is invalid');
 
-      if (getStringFromCharCode(dataView, exifIDCode, 4) === 'Exif') {
-        const endianness = dataView.getUint16(tiffOffset);
+                if (view.getUint32(start + 4, le) !== 1) err('Orientation count is invalid');
 
-        littleEndian = endianness === 0x4949;
+                R.orientation = view.getUint16(start + 8, le);
+                view.setUint16(start + 8, 1, le);
+                break;
+              }
 
-        if (littleEndian || endianness === 0x4d4d /* bigEndian */) {
-          if (dataView.getUint16(tiffOffset + 2, littleEndian) === 0x002a) {
-            const firstIFDOffset = dataView.getUint32(
-              tiffOffset + 4,
-              littleEndian
-            );
-
-            if (firstIFDOffset >= 0x00000008) {
-              ifdStart = tiffOffset + firstIFDOffset;
+              start += 12;
             }
           }
-        }
-      }
-    }
 
-    if (ifdStart) {
-      const length = dataView.getUint16(ifdStart, littleEndian);
-      let offset;
-      let i;
-
-      for (i = 0; i < length; i += 1) {
-        offset = ifdStart + i * 12 + 2;
-
-        if (
-          dataView.getUint16(offset, littleEndian) === 0x0112 /* Orientation */
-        ) {
-          // 8 is the offset of the current tag's value
-          offset += 8;
-
-          // Get the original orientation value
-          orientation = dataView.getUint16(offset, littleEndian);
-
-          // Override the orientation with its default value
-          dataView.setUint16(offset, 1, littleEndian);
+          // copy exif
+          R.buf = buffer.slice(offset, offset + 2 + length);
           break;
         }
+
+        offset += length + 1;
+      } else if ([0xc0, 0xc2, 0xc4, 0xdb, 0xdd, 0xfe].includes(marker2)) {
+        // JpgMarker SOF0 SOF2 DHT DQT DRI COMMENT
+        length = view.getUint16(offset + 2);
+        offset += length + 1;
       }
     }
   } catch (e) {
-    orientation = 1;
+    console.error(`getExit exp:${e.message}`);
   }
 
-  return orientation;
+  return R;
 }
 
 /**
  * Parse Exif Orientation value.
  * @param {number} orientation - The orientation to parse.
- * @returns {Object} The parsed result.
+ * @returns {{degree: number, scaleX: number, scaleY: number}}} The parsed result.
  */
-export function parseOrientation(orientation) {
-  let rotate = 0;
+function getRotate(orientation) {
+  let degree = 0;
   let scaleX = 1;
   let scaleY = 1;
 
@@ -191,7 +236,7 @@ export function parseOrientation(orientation) {
 
     // Rotate left 180°
     case 3:
-      rotate = -180;
+      degree = -180;
       break;
 
     // Flip vertical
@@ -201,192 +246,247 @@ export function parseOrientation(orientation) {
 
     // Flip vertical and rotate right 90°
     case 5:
-      rotate = 90;
+      degree = 90;
       scaleY = -1;
       break;
 
     // Rotate right 90°
     case 6:
-      rotate = 90;
+      degree = 90;
       break;
 
     // Flip horizontal and rotate right 90°
     case 7:
-      rotate = 90;
+      degree = 90;
       scaleX = -1;
       break;
 
     // Rotate left 90°
     case 8:
-      rotate = -90;
+      degree = -90;
       break;
 
     default:
   }
 
   return {
-    rotate,
+    degree,
     scaleX,
     scaleY,
   };
 }
 
-const REGEXP_DECIMALS = /\.\d*(?:0|9){12}\d*$/;
-
 /**
- * Normalize decimal number.
- * Check out {@link https://0.30000000000000004.com/}
- * @param {number} value - The value to normalize.
- * @param {number} [times=100000000000] - The times for normalizing.
- * @returns {number} Returns the normalized number.
+ * copy Exif information into the given array buffer.
+ * @param {ArrayBuffer} buf - 源文件
+ * @param {Blob} dst - 目标文件
+ * @param {boolean} orientation - reset orientation
+ * @returns {Blob} - 返回新的 blob
  */
-export function normalizeDecimalNumber(value, times = 100000000000) {
-  return REGEXP_DECIMALS.test(value)
-    ? Math.round(value * times) / times
-    : value;
+function copyExif(buf, dst, orientation = true) {
+  const exif = getExif(buf, orientation);
+  return new Blob([dst.slice(0, 2), exif.buf, dst.slice(2)], {
+    type: 'image/jpeg',
+  });
 }
 
-export function isBlob(input) {
-  if (typeof Blob === 'undefined') {
-    return false;
+/**
+ * Get the max sizes in a rectangle under the given aspect ratio.
+ * @param {{aspect: number, width: number, height: number}} 原始宽高比，指定高度、宽度
+ * @param {string} [type='none'] - The adjust type. 'none' | 'contain' | 'cover'
+ * @returns {{height: number, width: number}} The result sizes.
+ */
+function getSize({aspect, width, height}, type = 'none') {
+  const isWidth = isPositive(width);
+  const isHeight = isPositive(height);
+
+  // 同时设置了宽高，原图比例不变，contain 缩小，cover 放大
+  if (isWidth && isHeight) {
+    const w = height * aspect;
+
+    if (((type === 'contain' || type === 'none') && w > width) || (type === 'cover' && w < width)) {
+      height = width / aspect; // 调整高度
+    } else width = w; // 调整宽度
+  } else if (isWidth) height = width / aspect; // 指定宽度，调整高度
+  else if (isHeight) width = height * aspect; // 指定高度，调整宽度
+
+  return {
+    width,
+    height,
+  };
+}
+
+const REGEXP_IMAGE_TYPE = /^image\/.+$/;
+
+/**
+ * Check if the given value is a mime type of image.
+ * @param {*} value - The value to check.
+ * @returns {boolean} Returns `true` if the given is a mime type of image, else `false`.
+ */
+function isImageType(value) {
+  return REGEXP_IMAGE_TYPE.test(value);
+}
+
+/**
+ * get new Canvas and it's context
+ * @param {number} width
+ * @param {number} height
+ * @returns {[HTMLCanvasElement | OffscreenCanvas, CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D]}
+ */
+function getCanvas(width, height, orientation = 1) {
+  let canvas;
+  let ctx;
+
+  try {
+    canvas = new OffscreenCanvas(width, height);
+    ctx = canvas.getContext('2d');
+    if (ctx === null) throw new Error('getContext of OffscreenCanvas returns null');
+  } catch (e) {
+    canvas = document.createElement('canvas');
+    ctx = canvas.getContext('2d');
   }
 
-  return (
-    input instanceof Blob ||
-    Object.prototype.toString.call(input) === '[object Blob]'
-  );
+  // 视觉宽高
+  // set proper canvas dimensions before transform & export
+  if (is90Degree(orientation)) {
+    canvas.width = height;
+    canvas.height = width;
+  } else {
+    canvas.width = width;
+    canvas.height = height;
+  }
+
+  // transform context before drawing image
+  switch (orientation) {
+    case 2:
+      ctx.transform(-1, 0, 0, 1, width, 0);
+      break;
+    case 3:
+      ctx.transform(-1, 0, 0, -1, width, height);
+      break;
+    case 4:
+      ctx.transform(1, 0, 0, -1, 0, height);
+      break;
+    case 5:
+      ctx.transform(0, 1, 1, 0, 0, 0);
+      break;
+    case 6:
+      ctx.transform(0, 1, -1, 0, height, 0);
+      break;
+    case 7:
+      ctx.transform(0, -1, -1, 0, height, width);
+      break;
+    case 8:
+      ctx.transform(0, -1, 1, 0, 0, width);
+      break;
+    default:
+      break;
+  }
+
+  // ctx.fillStyle = '#fff'
+  // ctx.fillRect(0, 0, width, height)
+  return [canvas, ctx];
 }
 
 /**
- * for img compress
- * canvas.toBlob(callback, type, encoderOptions);
- * A low performance polyfill based on toDataURL.
- * JavaScript Canvas to Blob
- * https://github.com/blueimp/JavaScript-Canvas-to-Blob
+ * canvasToFile
+ * @param {HTMLCanvasElement | OffscreenCanvas} canvas
+ * @param {string} mimeType
+ * @param {string} fileName
+ * @param {number} lastModified
+ * @param {number} [quality=1]
+ * @returns {Promise<File | Blob>}
  */
-export function toBlob() {
-  if (typeof window === 'undefined') return;
+async function canvasToFile(canvas, mimeType, fileName, lastModified, quality = 1) {
+  let R;
 
-  const CanvasPrototype =
-    window.HTMLCanvasElement && window.HTMLCanvasElement.prototype;
+  if (typeof OffscreenCanvas === 'function' && canvas instanceof OffscreenCanvas) {
+    R = await canvas.convertToBlob({type: mimeType, quality});
+    R.name = fileName;
+    R.lastModified = lastModified;
+  } else {
+    R = new Promise((res, rej) => {
+      canvas.toBlob(
+        blob => {
+          blob.name = fileName;
+          blob.lastModified = lastModified;
+          res(blob);
+        },
+        mimeType,
+        quality
+      );
+    });
+  }
 
-  const hasBlobConstructor =
-    window.Blob &&
-    (function () {
-      try {
-        return Boolean(new Blob());
-      } catch (e) {
-        return false;
-      }
-    })();
+  return R;
+}
 
-  const hasArrayBufferViewSupport =
-    hasBlobConstructor &&
-    window.Uint8Array &&
-    (function () {
-      try {
-        return new Blob([new Uint8Array(100)]).size === 100;
-      } catch (e) {
-        return false;
-      }
-    })();
-
-  const BlobBuilder =
-    window.BlobBuilder ||
-    window.WebKitBlobBuilder ||
-    window.MozBlobBuilder ||
-    window.MSBlobBuilder;
-
-  const dataURIPattern = /^data:((.*?)(;charset=.*?)?)(;base64)?,/;
-
-  const dataURLtoBlob =
-    (hasBlobConstructor || BlobBuilder) &&
-    window.atob &&
-    window.ArrayBuffer &&
-    window.Uint8Array &&
-    function (dataURI) {
-      // let matches,
-      //   mediaType,
-      //   isBase64,
-      //   dataString,
-      //   byteString,
-      //   arrayBuffer,
-      //   intArray,
-      //   i,
-      //   bb;
-      let byteString;
-
-      // Parse the dataURI components as per RFC 2397
-      const matches = dataURI.match(dataURIPattern);
-      if (!matches) {
-        throw new Error('invalid data URI');
-      }
-      // Default to text/plain;charset=US-ASCII
-      const mediaType = matches[2]
-        ? matches[1]
-        : 'text/plain' + (matches[3] || ';charset=US-ASCII');
-      const isBase64 = !!matches[4];
-      const dataString = dataURI.slice(matches[0].length);
-      if (isBase64) {
-        // Convert base64 to raw binary data held in a string:
-        byteString = atob(dataString);
-      } else {
-        // Convert base64/URLEncoded data component to raw binary:
-        byteString = decodeURIComponent(dataString);
-      }
-      // Write the bytes of the string to an ArrayBuffer:
-      const arrayBuffer = new ArrayBuffer(byteString.length);
-      const intArray = new Uint8Array(arrayBuffer);
-      for (let i = 0; i < byteString.length; i += 1) {
-        intArray[i] = byteString.charCodeAt(i);
-      }
-      // Write the ArrayBuffer (or ArrayBufferView) to a blob:
-      if (hasBlobConstructor) {
-        return new Blob([hasArrayBufferViewSupport ? intArray : arrayBuffer], {
-          type: mediaType,
-        });
-      }
-      const bb = new BlobBuilder();
-      bb.append(arrayBuffer);
-      return bb.getBlob(mediaType);
-    };
-
-  if (window.HTMLCanvasElement && !CanvasPrototype.toBlob) {
-    if (CanvasPrototype.mozGetAsFile) {
-      CanvasPrototype.toBlob = function (callback, type, quality) {
-        const self = this;
-        setTimeout(function () {
-          if (quality && CanvasPrototype.toDataURL && dataURLtoBlob) {
-            callback(dataURLtoBlob(self.toDataURL(type, quality)));
-          } else {
-            callback(self.mozGetAsFile('blob', type));
-          }
-        });
-      };
-    } else if (CanvasPrototype.toDataURL && dataURLtoBlob) {
-      if (CanvasPrototype.msToBlob) {
-        CanvasPrototype.toBlob = function (callback, type, quality) {
-          const self = this;
-          setTimeout(function () {
-            if (
-              ((type && type !== 'image/png') || quality) &&
-              CanvasPrototype.toDataURL &&
-              dataURLtoBlob
-            ) {
-              callback(dataURLtoBlob(self.toDataURL(type, quality)));
-            } else {
-              callback(self.msToBlob(type));
-            }
-          });
-        };
-      } else {
-        CanvasPrototype.toBlob = function (callback, type, quality) {
-          const self = this;
-          setTimeout(function () {
-            callback(dataURLtoBlob(self.toDataURL(type, quality)));
-          });
-        };
-      }
+/**
+ * 画布转换为 blob 对象
+ * @param {HTMLCanvasElement} canvas
+ * @param {string} [mimeType='image/jpeg'] - The mime type of the Blob.
+ * @param {number} [quality=1]
+ * @returns
+ */
+function canvasToBlob(canvas, mimeType='image/jpeg', quality = 1) {
+  return new Promise((res, rej) => {
+    try {
+      canvas.toBlob(blob => res(blob), mimeType, quality); // default 0.92
+    } catch (ex) {
+      rej(ex.message);
     }
-  }
+  });
 }
+
+
+const REGEXP_DATA_URL_HEAD = /^data:.*,/;
+
+/**
+ * Transform Data URL to array buffer.
+ * @param {string} dataURL - The Data URL to transform.
+ * @returns {ArrayBuffer} The result array buffer.
+ */
+function urlToBuf(dataURL) {
+  const base64 = dataURL.replace(REGEXP_DATA_URL_HEAD, '');
+  const bstr = atob(base64);
+  const buf = new ArrayBuffer(bstr.length);
+  const uint8 = new Uint8Array(buf);
+
+  forEach(uint8, (value, i) => {
+    uint8[i] = bstr.charCodeAt(i);
+  });
+
+  return buf;
+}
+
+/**
+ * Transform array buffer to Data URL.
+ * @param {ArrayBuffer} buf - The array buffer to transform.
+ * @param {string} mimeType - The mime type of the Data URL.
+ * @returns {string} The result Data URL.
+ */
+function bufToUrl(buf, mimeType) {
+  const blob = new Blob([buf], {type: mimeType});
+  return URL.createObjectURL(blob);
+}
+
+export {
+  getCanvas,
+  canvasToFile,
+  canvasToBlob,
+  urlToBuf,
+  bufToUrl,
+  loadImage,
+  isImageType,
+  isPositive,
+  is90Degree,
+  isIOS,
+  getBrowserName,
+  getExif,
+  getRotate,
+  copyExif,
+  getSize,
+  isBlob,
+  log,
+  err,
+};

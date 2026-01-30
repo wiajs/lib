@@ -1,12 +1,16 @@
 {
   "name": "@wiajs/lib",
-  "version": "0.1.1",
+  "version": "1.2.1",
   "description": "wia libs",
-  "main": "",
-  "scripts": {},
+  "exports": {
+    "./*": [
+      "./*",
+      "./*.d.ts"
+    ]
+  },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/wiajs/wia.git"
+    "url": "git+https://github.com/wiajs/lib.git"
   },
   "keywords": [
     "wia",
@@ -25,15 +29,6 @@
     "access": "public"
   },
   "devDependencies": {
-    "babel-eslint": "^10.0.2",
-    "cross-env": "^5.2.0",
-    "eslint": "^6.1.0",
-    "eslint-config-airbnb": "^17.1.1",
-    "eslint-config-airbnb-base": "^13.2.0",
-    "eslint-plugin-graphql": "^3.0.3",
-    "eslint-plugin-import": "^2.18.2",
-    "eslint-plugin-jsx-a11y": "^6.2.3",
-    "eslint-plugin-react": "^7.14.3"
   },
   "dependencies": {
   }

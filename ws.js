@@ -1,8 +1,7 @@
 /**
  * Created by way on 2016/12/6.
  */
-
-import {Event} from '@wiajs/core';
+import {Event, Page} from '@wiajs/core';
 import {format} from './util';
 
 const def = {
@@ -45,24 +44,27 @@ export default class Ws extends Event {
   staInfo = '';
   workSta = 0;
   workInfo = '';
+  /** @type {*} */
   tm = null; // 心跳定时器
   heartTm = 30; // 心跳时长，默认30秒一次，超过90秒，则认为离线
+  /** @type {*} */
   ws = null; // websocket 实例
 
   /**
    * 构造函数，自动打开websocket
-   * @param {*} opt 选项
+   * @param {Page} page 实例，便于发送消息
+   * @param {*} opts 选项
    * {url:'ws/wss://wia.pub', pid:'xxx', time:10}
    * ims 服务器、连连号（类似QQ号）、心跳（默认30秒）
    * ws 服务器，自身pid，心跳时长多少秒
    */
-  constructor(page, opt) {
+  constructor(page, opts = {}) {
+    const opt = {...def, ...opts};
     super(opt, [page]);
     this.page = page;
-    opt = opt || {};
-    this.opt = {...def, ...opt};
+    this.opt = opt;
     this.status = Ws.Status.close;
-    this.url = this.opt.url || `ws://${window.location.host}`;
+    this.url = opt.url || `ws://${window.location.host}`;
     this.pid = this.opt.pid || '';
     this.heartTm = this.opt.time || this.heartTm;
 
@@ -70,6 +72,11 @@ export default class Ws extends Event {
     this.open();
   }
 
+  /**
+   *
+   * @param {*} cb
+   * @returns
+   */
   open(cb) {
     if (!WebSocket) {
       alert('WebSocket not supported!');
@@ -100,7 +107,8 @@ export default class Ws extends Event {
       };
 
       ws.onmessage = w => {
-        // console.log(e);
+        console.log({w});
+
         this.emit('local::msg', w.data);
       };
 

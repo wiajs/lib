@@ -2,7 +2,7 @@
  * 百度地图封装
  * 使用：
  *
- * 1. 百度地图开放平台(`http://lbsyun.baidu.com/`)，注册账户。
+ * 1. 百度地图开放平台(`https://lbsyun.baidu.com/solutions/place`)，注册账户。
  *    进入地图开放平台，应用管理里面的我的应用，创建应用。
  *    选择 浏览器端，输入项目名称，创建成功后生成应用 key，比如 eTrip 的 ak：
  *    应用 AK：AsOWTPuxmvBetfxXCT9GRzCo6MLVQyi5

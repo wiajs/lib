@@ -1,0 +1,9 @@
+{
+  "name": "exif",
+  "version": "7.1.5",
+  "description": "J📷 The fastest and most versatile JavaScript EXIF reading library.",
+  "type":"module",
+  "license": "MIT",
+  "devDependencies": {
+  }
+}

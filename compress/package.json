@@ -1,0 +1,64 @@
+{
+  "name": "compress",
+  "version": "1.2.2",
+  "description": "JavaScript image compressor.",
+  "type": "module",
+  "types": "index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js",
+      "require": "./dist/compress.cjs",
+      "default": "./index.js"
+    },
+    "./*": [
+      "./*",
+      "./*.d.ts"
+    ]
+  },
+  "repository": "@wiajs/lib/compress",
+  "homepage": "https://wia.pub/lib/compress",
+  "license": "MIT",
+  "author": {
+    "name": "Sibyl Yu, Chen Fengyuan",
+    "email": "sibyl@wia.pub"
+  },
+  "files": [
+    "src",
+    "dist",
+    "types"
+  ],
+  "scripts": {
+    "build": "cross-env NODE_ENV=production gulp build -f gulpfile.js",
+    "dev": "cross-env NODE_ENV=development gulp build -f gulpfile.js",
+    "clean": "del-cli dist",
+    "lint": "npm run lint:js && npm run lint:css",
+    "lint:css": "stylelint docs/**/*.css --fix",
+    "lint:js": "eslint src test *.js --fix",
+    "release": "npm run clean && npm run lint && npm run build && npm run compress && npm test",
+    "start": "npm run dev",
+    "test": "cross-env NODE_ENV=test karma start test/karma.conf.js",
+    "test:coverage": "cat coverage/lcov.info | codecov"
+  },
+  "keywords": [
+    "image",
+    "compress",
+    "image-compress",
+    "lossy-compression",
+    "javascript",
+    "front-end",
+    "web"
+  ],
+  "dependencies": {
+  },
+  "devDependencies": {
+    "@rollup/plugin-babel": "^5.3.1",
+    "@rollup/plugin-commonjs": "^21.1.0",
+    "@rollup/plugin-node-resolve": "^13.3.0",
+    "@rollup/plugin-replace": "^3.1.0",
+    "cross-env": "^7.0.3",
+    "eslint-plugin-import": "^2.27.5",
+    "husky": "^8.0.3",
+    "rollup": "^2.79.1"
+  }
+}
